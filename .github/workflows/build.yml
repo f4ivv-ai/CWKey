@@ -1,6 +1,7 @@
 name: Compilazione e test
 
 on:
+  workflow_dispatch:
   push:
     # i flussi a parte per singole edizioni (mb1-*.yml) non rifanno tutto
     paths-ignore:

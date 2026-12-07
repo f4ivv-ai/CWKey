@@ -13,8 +13,9 @@ namespace HfSunSdr.Dsp
     ///
     /// Chain: resample to 8 kHz → shift by −<see cref="CenterAudioHz"/> (a quarter turn per sample)
     /// → complex low-pass ±1.95 kHz (removes the mirror image of the real audio)
-    /// → interpolate ×6 to 48 kHz (same rate as the 48 kHz IQ mode, so FFT bins and DeepCW are unchanged).
-    /// Audio tone f maps to IQ offset f − 2000 Hz: audio 100…3900 Hz covers −1900…+1900 Hz.
+    /// → interpolate ×6 to 48 kHz (same rate as the 48 kHz IQ mode, so FFT bins and DeepCW are unchanged)
+    /// → shift up by 6 kHz, because the skimmer ignores the bins next to 0 Hz (the DC spike of a real SDR).
+    /// Audio tone f maps to IQ offset f + <see cref="AudioOffsetHz"/>: audio 100…3900 Hz covers +4100…+7900 Hz.
     /// </summary>
     public sealed class AudioToIq
     {
@@ -23,6 +24,13 @@ namespace HfSunSdr.Dsp
         public const int OutRate = BaseRate * Up;
         /// <summary>Audio frequency placed at the centre of the IQ stream (BaseRate / 4).</summary>
         public const double CenterAudioHz = BaseRate / 4.0;
+        /// <summary>Shift applied at 48 kHz (one eighth of a turn per sample).</summary>
+        public const double ShiftHz = OutRate / 8.0;
+        /// <summary>IQ offset of an audio tone: offset = audio + AudioOffsetHz.</summary>
+        public const double AudioOffsetHz = ShiftHz - CenterAudioHz;
+        private static readonly float[] Cos8 = { 1f, 0.70710678f, 0f, -0.70710678f, -1f, -0.70710678f, 0f, 0.70710678f };
+        private static readonly float[] Sin8 = { 0f, 0.70710678f, 1f, 0.70710678f, 0f, -0.70710678f, -1f, -0.70710678f };
+        private int _eighth;
 
         private StreamResampler? _rs;
         private int _inRate;
@@ -112,7 +120,10 @@ namespace HfSunSdr.Dsp
                     float yi = 0, yq = 0;
                     // h[k] multiplies the sample k steps in the past
                     for (int k = 0; k < per; k++) { int j = _p2 + per - 1 - k; yi += h[k] * _h2i[j]; yq += h[k] * _h2q[j]; }
-                    _out[o++] = yi; _out[o++] = yq;
+                    // × e^{+jπm/4}: up by ShiftHz
+                    float c = Cos8[_eighth], sn = Sin8[_eighth];
+                    _eighth = (_eighth + 1) & 7;
+                    _out[o++] = yi * c - yq * sn; _out[o++] = yi * sn + yq * c;
                 }
             }
             pairs = o / 2;
@@ -122,9 +133,10 @@ namespace HfSunSdr.Dsp
         /// <summary>
         /// Frequency of the IQ centre for the skimmer: the dial shows the RF frequency that
         /// sounds at <paramref name="pitchHz"/>. CW-U: RF = dial + (f − pitch); CW-L: RF = dial − (f − pitch) (mirror).
+        /// With offset = f + AudioOffsetHz: CW-U centre = dial − pitch − AudioOffsetHz; CW-L centre = dial + pitch + AudioOffsetHz.
         /// </summary>
         public static long CenterHz(long dialHz, double pitchHz, bool lowerSideband)
-            => lowerSideband ? dialHz - (long)Math.Round(CenterAudioHz - pitchHz)
-                             : dialHz + (long)Math.Round(CenterAudioHz - pitchHz);
+            => lowerSideband ? dialHz + (long)Math.Round(pitchHz + AudioOffsetHz)
+                             : dialHz - (long)Math.Round(pitchHz + AudioOffsetHz);
     }
 }

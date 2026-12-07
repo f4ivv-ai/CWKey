@@ -76,7 +76,7 @@ namespace HfSunSdr.Tests
             var x = new float[rate];
             for (int i = 0; i < x.Length; i++) x[i] = (float)Math.Sin(2 * Math.PI * 1000 * i / rate);
             var iq = conv.Process(x, x.Length, rate, out int pairs);
-            // tone 1000 Hz → −1000 Hz; image would be at −3000 Hz
+            // tone 1000 Hz → +5000 Hz; image of the real audio would be at +3000 Hz
             double Power(double f)
             {
                 double re = 0, im = 0;
@@ -88,10 +88,10 @@ namespace HfSunSdr.Tests
                 }
                 return re * re + im * im;
             }
-            double wanted = Power(-1000), image = Power(-3000), above = Power(1000);
-            _out.WriteLine($"wanted {10 * Math.Log10(wanted):0.0} dB, image {10 * Math.Log10(image / wanted):0.0} dBc, +1000 {10 * Math.Log10(above / wanted):0.0} dBc");
+            double wanted = Power(1000 + AudioToIq.AudioOffsetHz), image = Power(-1000 + AudioToIq.AudioOffsetHz), above = Power(0);
+            _out.WriteLine($"wanted {10 * Math.Log10(wanted):0.0} dB, image {10 * Math.Log10(image / wanted):0.0} dBc, 0 Hz {10 * Math.Log10(above / wanted):0.0} dBc");
             Assert.True(image < wanted * 1e-5, "image not rejected by 50 dB");
-            Assert.True(above < wanted * 1e-5, "wrong side");
+            Assert.True(above < wanted * 1e-5, "energy at 0 Hz");
         }
     }
 }

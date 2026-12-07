@@ -197,10 +197,12 @@ namespace HfSunSdr.App
             HfSunSdr.Brand.Flex = Settings.IsFlex;
             IRadio t = Settings.IsFlex
                 ? new HfSunSdr.Flex.FlexClient(Settings.FlexHost, Settings.FlexPort, Settings.FlexSlice, Settings.DaxChannel) { IqWanted = SkimmerOn ? Settings.IqRate : 0 }
-                : new TciClient(Settings.TciHost, Settings.TciPort, Settings.Receiver) { AudioWanted = true, IqWanted = SkimmerOn ? Settings.IqRate : 0 };
+                : new TciClient(Settings.TciHost, Settings.TciPort, Settings.Receiver) { AudioWanted = true, IqWanted = SkimmerOn && !Settings.IsYaesu ? Settings.IqRate : 0 };
             t.Log += l => { LogLines.Enqueue($"{DateTime.Now:HH:mm:ss} {l}"); LogToFile(l); };
             if (t is HfSunSdr.Flex.FlexClient fc) fc.Trace += LogToFile;
             t.RxAudio += (x, n, r) => Receiver.Process(x, n, r);
+            _audioIq = Settings.IsYaesu ? new AudioToIq() : null;
+            if (_audioIq != null) t.RxAudio += OnAudioForSkimmer;
             t.IqData += OnIq;
             t.CwMonitor += c => TxEcho.Enqueue(c);
             t.CwQueueEmpty += () => TxQueueEmpty = true;
@@ -208,7 +210,26 @@ namespace HfSunSdr.App
             t.Start();
         }
 
-        private void OnIq(float[] iq, int pairs, int rate, long center)
+        private AudioToIq? _audioIq;
+
+        /// <summary>
+        /// Yaesu via FT-Control: no IQ, so the skimmer reads every CW signal in the receive audio
+        /// (open the RX filter to 3–4 kHz). Each audio tone becomes an RF frequency from dial, pitch and CW-U/CW-L.
+        /// </summary>
+        private void OnAudioForSkimmer(float[] audio, int count, int rate)
+        {
+            var conv = _audioIq;
+            var t = Tci;
+            if (!SkimmerOn || conv == null || t == null || !t.Ready) return;
+            bool lower = t.IsCwLower;
+            var iq = conv.Process(audio, count, rate, out int pairs);
+            if (pairs == 0) return;
+            FeedSkimmer(iq, pairs, AudioToIq.OutRate, AudioToIq.CenterHz(t.FreqA, Settings.YaesuPitchHz, lower), lower != Settings.SkimmerMirror);
+        }
+
+        private void OnIq(float[] iq, int pairs, int rate, long center) => FeedSkimmer(iq, pairs, rate, center, null);
+
+        private void FeedSkimmer(float[] iq, int pairs, int rate, long center, bool? mirror)
         {
             if (!SkimmerOn) return;
             var sk = Skimmer;
@@ -219,6 +240,7 @@ namespace HfSunSdr.App
                 sk.Report599 += (ch, _) => Reports.Enqueue((ch.FrequencyHz, Morse.Callsign.Find(ch.Text) ?? ""));
                 Skimmer = sk;
             }
+            if (mirror is bool m && sk.Mirror != m) { sk.Clear(); sk.Mirror = m; }
             if (sk.CenterHz != center) { sk.Clear(); sk.SetCenter(center); }
             sk.Process(iq, pairs);
         }
@@ -255,6 +277,7 @@ namespace HfSunSdr.App
         {
             SkimmerOn = on;
             if (Tci == null) return;
+            if (Settings.IsYaesu) { if (!on) Skimmer = null; return; }   // fed from the audio, no IQ to ask for
             if (on) await Tci.StartIqAsync(Settings.IqRate);
             else { await Tci.StopIqAsync(); Skimmer = null; }
         }

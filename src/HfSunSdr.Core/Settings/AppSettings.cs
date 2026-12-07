@@ -22,6 +22,10 @@ namespace HfSunSdr.Settings
         /// <summary>Radio: «sunsdr» (ExpertSDR3 via TCI) o «flex» (FlexRadio serie 6000/8000 via API SmartSDR).</summary>
         public string Radio { get; set; } = "sunsdr";
         public bool IsFlex => string.Equals(Radio, "flex", StringComparison.OrdinalIgnoreCase);
+        /// <summary>Yaesu FTDX101 / FTDX10 via FT-Control (TCI, receive audio only): the skimmer reads the audio passband.</summary>
+        public bool IsYaesu => string.Equals(Radio, "yaesu", StringComparison.OrdinalIgnoreCase);
+        /// <summary>CW pitch set on the Yaesu (menu CW PITCH): audio tone of a signal sitting on the dial frequency.</summary>
+        public double YaesuPitchHz { get; set; } = 700;
 
         public string TciHost { get; set; } = "127.0.0.1";
         public int TciPort { get; set; } = 40001;
@@ -237,6 +241,7 @@ namespace HfSunSdr.Settings
                 s.SettingsVersion = 4;
             }
             s.PitchHz = Math.Clamp(s.PitchHz, 200, 1500);
+            s.YaesuPitchHz = Math.Clamp(s.YaesuPitchHz, 300, 1050);
             s.FilterHz = Math.Clamp(s.FilterHz, 25, 400);
             s.Threshold = Math.Clamp(s.Threshold, 0.25, 0.75);
             s.TxWpm = Math.Clamp(s.TxWpm, 5, 60);

@@ -257,13 +257,15 @@ namespace HfSunSdr.App
             ToolTip.SetTip(lang, Lang.T($"La nuova lingua vale dal prossimo avvio di {HfSunSdr.Brand.Name}", $"The new language applies from the next start of {HfSunSdr.Brand.Name}"));
 
             Head(Lang.T("Radio", "Radio"));
-            var radio = Add(Lang.T("Tipo di radio", "Radio type"), new ComboBox { ItemsSource = new[] { Lang.T("SunSDR (ExpertSDR3, TCI)", "SunSDR (ExpertSDR3, TCI)"), "FlexRadio (SmartSDR)" }, SelectedIndex = s.IsFlex ? 1 : 0 });
+            var radio = Add(Lang.T("Tipo di radio", "Radio type"), new ComboBox { ItemsSource = new[] { Lang.T("SunSDR (ExpertSDR3, TCI)", "SunSDR (ExpertSDR3, TCI)"), "FlexRadio (SmartSDR)", "Yaesu FTDX101 / FTDX10 (FT-Control, TCI)" }, SelectedIndex = s.IsFlex ? 1 : s.IsYaesu ? 2 : 0 });
             ToolTip.SetTip(radio, Lang.T("SunSDR2 DX/PRO/QRP e MB1 con ExpertSDR3 (collegamento TCI), oppure FLEX-6400/6500/6600/6700, FLEX-8400/8600 e Aurora con SmartSDR v3 o v4 (API in rete)", "SunSDR2 DX/PRO/QRP and MB1 with ExpertSDR3 (TCI link), or FLEX-6400/6500/6600/6700, FLEX-8400/8600 and Aurora with SmartSDR v3 or v4 (network API)"));
 
             var tciHead = Head(Lang.T("Collegamento TCI (ExpertSDR3 › Opzioni › TCI)", "TCI connection (ExpertSDR3 › Options › TCI)"));
             var host = Add(Lang.T("Indirizzo", "Address"), new TextBox { Text = s.TciHost });
             var port = Add(Lang.T("Porta", "Port"), Num(s.TciPort, 1, 65535, 1));
             var rx = Add(Lang.T("Ricevitore (TRX)", "Receiver (TRX)"), Num(s.Receiver, 0, 3, 1));
+            var yPitch = Add(Lang.T("Pitch CW dello Yaesu (Hz)", "Yaesu CW pitch (Hz)"), Num(s.YaesuPitchHz, 300, 1050, 10));
+            ToolTip.SetTip(yPitch, Lang.T("Lo stesso valore del menu CW PITCH della radio. Lo skimmer legge tutti i segnali CW nell'audio: apri il filtro di ricezione a 3–4 kHz", "Same value as the radio's CW PITCH menu. The skimmer reads every CW signal in the audio: open the receive filter to 3–4 kHz"));
 
             var flexHead = Head(Lang.T("Collegamento SmartSDR (FlexRadio)", "SmartSDR connection (FlexRadio)"));
             var flexHost = Add(Lang.T("Indirizzo della radio", "Radio address"), new TextBox { Text = s.FlexHost, Watermark = Lang.T("vuoto = la trovo in rete", "empty = find it on the network") });
@@ -281,6 +283,7 @@ namespace HfSunSdr.App
             {
                 bool flex = radio.SelectedIndex == 1;
                 foreach (var c in tciRows) SetRowVisible(c, !flex);
+                SetRowVisible(yPitch, radio.SelectedIndex == 2);
                 foreach (var c in flexRows) SetRowVisible(c, flex);
             }
             radio.SelectionChanged += (_, _) => ShowRadio();
@@ -416,7 +419,8 @@ namespace HfSunSdr.App
             var cancel = new Button { Content = Lang.T("Annulla", "Cancel"), IsCancel = true };
             ok.Click += (_, _) =>
             {
-                s.Radio = radio.SelectedIndex == 1 ? "flex" : "sunsdr";
+                s.Radio = radio.SelectedIndex switch { 1 => "flex", 2 => "yaesu", _ => "sunsdr" };
+                s.YaesuPitchHz = (double)(yPitch.Value ?? 700);
                 s.TciHost = (host.Text ?? "127.0.0.1").Trim();
                 s.TciPort = (int)(port.Value ?? 40001);
                 s.Receiver = (int)(rx.Value ?? 0);
